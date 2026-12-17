@@ -1,5 +1,7 @@
 # Restoring diffraction intensities missing in diamond-anvil-cell experiments
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25330641.svg)](https://doi.org/10.5281/zenodo.25330641)
+
 Code, trained network weights, structure lists and numerical results for
 
 > K. Komatsu, *Restoring diffraction intensities missing in diamond-anvil-cell experiments using Patterson sparsity and an unrolled neural network*, ChemRxiv (2026). [DOI to be added]
