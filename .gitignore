@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+data/cod/
+data/ds_N8/
+src/runs/
+*.log

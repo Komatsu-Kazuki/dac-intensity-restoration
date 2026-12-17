@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software or data, please cite the article below."
+title: "Restoring diffraction intensities missing in diamond-anvil-cell experiments: code, weights and results"
+authors:
+  - family-names: Komatsu
+    given-names: Kazuki
+    orcid: "https://orcid.org/0000-0003-3573-9174"
+    affiliation: "Geochemical Research Center, Graduate School of Science, The University of Tokyo"
+license: MIT
+repository-code: "https://github.com/Komatsu-Kazuki/dac-intensity-restoration"
+preferred-citation:
+  type: article
+  title: "Restoring diffraction intensities missing in diamond-anvil-cell experiments using Patterson sparsity and an unrolled neural network"
+  authors:
+    - family-names: Komatsu
+      given-names: Kazuki
+      orcid: "https://orcid.org/0000-0003-3573-9174"
+  journal: "ChemRxiv"
+  year: 2026
