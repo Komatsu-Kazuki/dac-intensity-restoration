@@ -87,7 +87,7 @@ python patt_variants.py ../data/ds_N8 out.json --per-system 30
 GENF_WL=0.7107 python mem_norm.py out.json --per-system 30
 ```
 
-Run each script with `-h` for all options; the module docstrings describe the procedures. Figures: `make_arch_en.py` (Figs 1–2), `make_fig2_mosp.py` (Fig. 4, from `results/cf/`), `example_fig3.py` (Fig. 5).
+Run each script with `-h` for all options; the module docstrings describe the procedures. Figures: `make_arch_en.py` (Figs 1–2), `make_fig1_R.py` (Fig. 3), `make_fig2_mosp.py` (Fig. 4, from `results/cf/`), `example_fig3.py` (Fig. 5).
 
 ## Scripts
 
