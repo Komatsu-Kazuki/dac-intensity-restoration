@@ -1,55 +1,94 @@
-# DAC欠損反射の復元アプリ（GUI / コマンドライン）
+# Restoring DAC-missing reflections: GUI and command-line tool
 
-ダイヤモンドアンビルセル（DAC）で測れなかった反射の強度を、論文の学習済みネットワークで復元し、
-SHELXL でそのまま使える HKLF 4 形式の `.hkl` を書き出します。
+This tool restores the intensities of reflections that could not be measured in a diamond-anvil-cell (DAC)
+experiment, using the trained network of the paper, and writes an HKLF 4 file that can be used directly in SHELXL.
 
-**入力**
-- 測定した反射: SHELX HKLF 4 形式の `.hkl`（`3I4,2F8.2[,I4]`。マージ前でも後でもよい）
-- 構造情報: `.cif`、または SHELXL の `.ins` / `.res`。使うのは **セル定数・空間群・化学組成だけ** です（原子座標は不要）。
-  - `.ins` / `.res`: `CELL`、`LATT`、`SYMM`、`SFAC`、`UNIT`（単位胞あたりの原子数）
-  - `.cif`: `_cell_length_*`、`_cell_angle_*`、対称操作（`_space_group_symop_operation_xyz` など）または空間群記号、
-    `_chemical_formula_sum` と `_cell_formula_units_Z`（Z が無い場合は画面で入力）
-- 学習済みモデル（`.pt`）: 画面で選べます。既定はリポジトリの `weights/final_moka_sparse_input.pt`（論文の最終モデル）。
+## Input
 
-**出力**（出力名が `X_restored.hkl` のとき）
-- `X_restored.hkl`: 測定反射（元の値・σ・バッチ番号のまま）＋復元した反射（各ラウエ等価類に1本）。末尾に `0 0 0` 行。
-- `X_restored_list.csv`: 復元した反射だけの一覧（h, k, l, I, σ, d）
-- `X_restored_report.json`: 使ったモデル、ウィルソン尺度、完全性などの記録
+- **Measured reflections**: a SHELX HKLF 4 file (`.hkl`, format `3I4,2F8.2[,I4]`), merged or unmerged.
+  Intensities should be corrected for Lorentz, polarization and absorption effects (e.g. SADABS output).
+- **Cell, space group and composition**: a `.cif` file or a SHELXL `.ins`/`.res` file. Atom coordinates are not needed.
+  - `.ins`/`.res`: `CELL`, `LATT`, `SYMM`, `SFAC` and `UNIT` (number of atoms per unit cell).
+  - `.cif`: `_cell_length_*`, `_cell_angle_*`, the symmetry operators (`_space_group_symop_operation_xyz` or
+    `_symmetry_equiv_pos_as_xyz`) or the space-group symbol, `_chemical_formula_sum` and `_cell_formula_units_Z`
+    (Z can be typed in the program if it is missing).
+- **Trained model** (`.pt`), selectable in the program. Default: `weights/final_moka_sparse_input.pt` (final model of the paper).
 
-## Windows での使い方
+## Output
 
-1. Python 3.10 以上を入れる（https://www.python.org/ 。インストール時に「Add python.exe to PATH」にチェック）。
-2. この `app` フォルダの `setup_windows.bat` をダブルクリック（初回だけ。PyTorch などを入れるので数分かかります）。
-3. `run_gui.bat` をダブルクリックで起動。
+For an output file named `X_restored.hkl`:
 
-画面では、HKLファイル → 構造情報ファイル → モデル → 出力ファイルを選んで「復元を実行」を押します。
-HKLファイルと同じ名前の `.ins`/`.res`/`.cif` があれば自動で入ります。1データあたり CPU で 10 秒前後です。
+- `X_restored.hkl`: the measured reflections, unchanged (values, σ and batch numbers as in the input),
+  followed by the restored reflections (one per Laue-equivalent class) and a `0 0 0` line.
+- `X_restored_list.csv`: the restored reflections only (h, k, l, I, σ, d).
+- `X_restored_report.json`: model, Wilson scale and B, completeness before and after, and other details.
 
-コマンドラインでも同じ処理ができます:
+## Installation and use
+
+### Windows
+
+1. Install Python 3.10 or later from https://www.python.org/ (tick "Add python.exe to PATH" during installation).
+2. Double-click `setup_windows.bat` in this `app` folder (only once; it installs PyTorch and other packages, which takes a few minutes).
+3. Double-click `run_gui.bat` to start the program.
+
+### macOS / Linux
+
 ```
-python restore_cli.py data.hkl data.ins -m ..\weights\final_moka_sparse_input.pt -o data_restored.hkl
-python restore_cli.py -h      # オプション一覧
+python3 -m venv .venv
+.venv/bin/pip install -r requirements_app.txt
+.venv/bin/python restore_gui.py
+```
+(The GUI uses tkinter; on some Linux distributions install it with e.g. `sudo apt install python3-tk`.)
+
+### Using the program
+
+Select the `.hkl` file, the `.cif`/`.ins`/`.res` file, the model and the output file, then press **Restore**.
+A `.ins`, `.res` or `.cif` file with the same name as the `.hkl` file is filled in automatically.
+**Check input** shows the space group, cell, unit-cell contents and resolution read from the files.
+One data set takes about 10 s on a CPU; a GPU is used automatically if available.
+
+Options:
+
+| Option | Meaning |
+|---|---|
+| Pre-completion input | The fifth input channel of the network. *Auto* uses the setting the model was trained with (sparse Patterson model for the final model, Patterson peak model for earlier models). |
+| Laue symmetrisation | Average the predictions over the Laue group. *Auto* follows the training of the model. |
+| Restore down to d_min | Resolution limit of the restored reflections. Blank = resolution of the measured data (not below 0.8 Å). |
+| σ of restored reflections | Restored reflections have no measured σ. They get σ = *a*·I + *b* (default *a* = 0.3, *b* = median σ of the measured data), so that they enter the refinement with lower weight than measured data. Increase *a* to reduce their weight further. |
+| Also write the measured reflections | Off: only the restored reflections are written. |
+| Batch number of restored reflections | 0 = none. If the measured reflections carry batch numbers, the most common one is used. |
+
+### Command line
+
+```
+python restore_cli.py data.hkl data.ins -m ../weights/final_moka_sparse_input.pt -o data_restored.hkl
+python restore_cli.py -h      # all options
 ```
 
-## 処理の中身（論文の評価コードと同じ）
+## What the program does
 
-1. 反射をラウエ群で平均し、|h|,|k|,|l| ≤ 8、d ≥ 0.8 Å の格子（学習と同じ）に展開。F(000) は組成から。
-2. 測定反射だけでウィルソンの尺度 k と B を当てはめ、E² = I / (k ε Σf² exp(−2Bs²)) に規格化。
-3. 5番目の入力として、最終モデルはスパース・パターソン補完、それ以前のモデルはパターソン・ピークモデルを計算。
-4. 展開型ネットワーク（U-Net＋パターソン正値性の3サイクル、ラウエ対称化）で未測定反射の E² を予測し、
-   測定データと同じ尺度の強度に戻す。
+The processing follows the evaluation code of the paper (`src/train_int.py`, `src/cf_measured.py`):
 
-`tests/check_against_training.py` で、論文の評価経路（`src/train_int.DSI`＋`src/cf_measured.py`）と同じ出力になることを確認しています。
+1. The observations are averaged over Laue-equivalent reflections (rotations of the space group and Friedel pairs)
+   and placed on the index grid of the trained models, |h|,|k|,|l| ≤ 8 and d ≥ 0.8 Å. F(000) is taken from the composition.
+2. A Wilson scale k and overall B are fitted to the measured reflections only, and the intensities are normalized,
+   E² = I / (k ε Σf² exp(−2Bs²)).
+3. The pre-completion (sparse Patterson model or Patterson peak model) is computed as the fifth network input.
+4. The unrolled network (3D U-Net followed by three cycles with Patterson positivity, Laue symmetrized) predicts E² of the
+   unmeasured reflections, which are converted back to intensities on the scale of the measured data.
 
-## 注意
+`tests/check_against_training.py` checks on simulated DAC data that the program gives the same results as the evaluation path of the paper.
 
-- **復元されるのは |h|,|k|,|l| ≤ 8 かつ d ≥ 0.8 Å の反射だけ** です（モデルの入力格子）。セルの辺が 6.4 Å を超えると、
-  この範囲の外にある未測定反射は復元されず、ログに本数が出ます。格子の外や 0.8 Å より高角の測定反射はそのまま書き出します。
-- 系統消滅則で消える反射は書き出しません。hklに消滅則反射が無い場合は、周囲の測定状況から「測定範囲内か」を推定して
-  学習時と同じ入力にしています。
-- 復元反射の σ は「係数 × I ＋ 一定値」（既定 0.3 × I ＋ 測定 σ の中央値）です。復元値の誤差は欠損部 R で 0.1〜0.5 程度
-  （晶系と欠損率による）なので、重み付けを変えたいときは画面で調整してください。
-- 復元反射にバッチ番号を付けることもできます（0 = 付けない。ただし測定反射にバッチ番号がある場合は最も多い番号を使います）。
-- 各モデルの設定（5番目の入力の種類・ラウエ対称化）は、リポジトリとプロジェクトの既知の重みなら自動判定します。
-  それ以外の重みは、同じ名前の `.json`（例 `mymodel.json` に `{"feature": "sparse", "laue": true}`）を置くか、画面で指定してください。
-- 測定強度は Lorentz・偏光・吸収補正済みの Fo² を想定しています（SADABS などの出力）。
+## Limitations and notes
+
+- **Only reflections with |h|,|k|,|l| ≤ 8 and d ≥ 0.8 Å are restored** (the input grid of the trained models).
+  For cell edges longer than 6.4 Å, unmeasured reflections outside this range are not restored; their number is shown in the log.
+  Measured reflections outside the grid or beyond 0.8 Å are written unchanged.
+- Systematically absent reflections are not written. In the training data, absent reflections inside the measured region
+  were flagged as measured; if the input file contains no absent reflections, the program infers this flag from the
+  neighbouring measured reflections so that the network sees the same kind of input.
+- The accuracy of the restored intensities depends on the crystal system and on the fraction of missing data
+  (R(I) of the restored reflections about 0.1–0.5 in the tests of the paper).
+- Known model files (those in `weights/` and earlier training runs) are recognized automatically. For other models, put a
+  file with the same name and the extension `.json` next to the model, e.g. `{"feature": "sparse", "laue": true}`, or choose
+  the settings in the program.
