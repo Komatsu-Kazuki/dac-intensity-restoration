@@ -261,7 +261,7 @@ def restore(data, info, model_path, opt=None, log=print, progress=None):
     # when most of their non-absent neighbours are measured (the DAC wedge is a smooth region), then symmetrised.
     n_abs_added = 0
     cand = valid & absent & ~known
-    if cand.any():
+    if cand.any() and not (meas & absent).any():      # only when the file has no absent reflections at all
         from scipy.ndimage import convolve
         ker = np.ones((3, 3, 3))
         nk = convolve((known & use).astype(float), ker, mode='constant')
