@@ -17,6 +17,7 @@ In single-crystal X-ray diffraction with a diamond anvil cell (DAC), the opening
 | Path | Contents |
 |---|---|
 | `src/` | All Python scripts (see the table below). Run them from `src/`. |
+| `app/` | GUI and command-line tool that restores the missing reflections of a measured SHELX HKLF 4 file (see `app/README.md`). |
 | `data/cod_split.csv` | The 29 716 COD entries used, with space-group number and split (`train` 26 587, `validation` 1 476, `test` 1 476, `excluded` 177 by the quality filter). `index` is the position in the shard order produced by `build_dataset.py`. |
 | `weights/final_moka_sparse_input.pt` | Final model (Mo Kα masks, sparse-Patterson pre-completion input). Main results of the paper. |
 | `weights/moka_peak_input.pt` | Earlier model of the same architecture with the peak-model pre-completion input (Mo Kα). "Network (peak input)" in Table 3 and the Mo Kα model of Table 7. |
@@ -105,6 +106,16 @@ Run each script with `-h` for all options; the module docstrings describe the pr
 | `cf_eval.py`, `cf_measured.py`, `sum_measured.py`, `wl_table.py` | Charge-flipping evaluation and summaries |
 | `validate_hkl.py` | Agreement of COD measured intensities with calculated ones |
 | `mem_norm.py`, `eval_intensity.py` | Comparisons of completion methods |
+
+## Restoring your own data
+
+`app/` contains a GUI (`app/restore_gui.py`; on Windows run `app/setup_windows.bat` once, then `app/run_gui.bat`) and a command-line tool:
+
+```
+python app/restore_cli.py data.hkl data.ins -m weights/final_moka_sparse_input.pt -o data_restored.hkl
+```
+
+Input: an HKLF 4 file and a `.cif` or `.ins`/`.res` file with the cell, space group and composition. Output: an HKLF 4 file with the measured reflections unchanged plus the restored ones (|h|,|k|,|l| <= 8, d >= 0.8 A, the grid of the trained models), a CSV list of the restored reflections and a JSON report. `app/tests/check_against_training.py` checks that the tool reproduces the evaluation path of the paper.
 
 ## License
 
