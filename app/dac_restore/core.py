@@ -1,7 +1,8 @@
 """Restoration pipeline for measured data.
 
 Mirrors the evaluation path of the paper (src/train_int.DSI + src/cf_measured.py) for one data set:
-  1. merge the HKLF 4 observations by the Laue group and expand them onto the |h|,|k|,|l| <= 8 index cube
+  1. merge the HKLF 4 observations by the Laue group and expand them onto the index cube |h|,|k|,|l| <= N
+     (N = 8, 12 or 16 by the cell edges for the final model, N = 8 for the earlier models)
      (d >= 0.8 A, as in training); F(000) from the composition;
   2. Wilson scale k and overall B fitted to the measured reflections, E^2 = I / (k eps sum f^2 exp(-2Bs^2));
   3. 5th input channel: sparse-Patterson pre-completion (final model) or Patterson peak model (earlier models);
@@ -17,13 +18,14 @@ _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.absp
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-DEFAULT_MODEL = os.path.join(os.path.dirname(_SRC), 'weights', 'final_moka_sparse_input.pt')
-N = 8              # index cube of the trained models
+DEFAULT_MODEL = os.path.join(os.path.dirname(_SRC), 'weights', 'final_grid16_sparse_input.pt')
+PATT_GRID = {8: 32, 12: 48, 16: 64}      # Patterson grid of the network for each index cube N
 D_TRAIN = 0.8      # resolution limit of the training data (A)
 
 # known weight files (md5 of the state dict file) -> how they were trained
 KNOWN_MODELS = {
-    'c12250b451d5a6589ead4b9f0910875e': dict(name='final_moka_sparse_input (Mo Ka, sparse input; paper final model)', feature='sparse', laue=True),
+    'd48b3db3db2dd61cc9315add15c61a56': dict(name='final_grid16_sparse_input (Mo Ka, sparse input, indices to 16; final model of the paper)', feature='sparse', laue=True, nmax=16),
+    'c12250b451d5a6589ead4b9f0910875e': dict(name='final_moka_sparse_input (Mo Ka, sparse input, indices to 8; model of the preprint)', feature='sparse', laue=True),
     'b62afb2e45238d0859f6ccfc477910c9': dict(name='moka_peak_input (Mo Ka, peak-model input; w96_K3_dual_mo2)', feature='peak', laue=True),
     '05c09fe90f6ed2e0ca2e3f4ffb0ac235': dict(name='w96_K3_dual_mo (Mo Ka, peak-model input)', feature='peak', laue=True),
     '184e228b485f30635709fccad96ef96e': dict(name='lambda0.4959_peak_input (25 keV, peak-model input; w96_K3_dual)', feature='peak', laue=True),
@@ -73,7 +75,7 @@ def model_profile(path):
     arch = dict(base_w=sd['base.e1.c1.weight'].shape[0], w=sd['refine.0.0.weight'].shape[0],
                 K=len({k.split('.')[1] for k in sd if k.startswith('refine.')}),
                 pw=sd['pnet.0.0.weight'].shape[0] if 'pnet.0.0.weight' in sd else 0)
-    prof = dict(name=os.path.basename(path), feature=None, laue=None, source='guess')
+    prof = dict(name=os.path.basename(path), feature=None, laue=None, nmax=8, source='guess')
     h = md5(path)
     if h in KNOWN_MODELS:
         prof.update(KNOWN_MODELS[h]); prof['source'] = 'known weights'
@@ -81,7 +83,7 @@ def model_profile(path):
     if os.path.exists(side):
         try:
             j = json.load(open(side))
-            for k in ('feature', 'laue', 'name'):
+            for k in ('feature', 'laue', 'name', 'nmax'):
                 if k in j: prof[k] = j[k]
             prof['source'] = os.path.basename(side)
         except Exception:
@@ -112,9 +114,16 @@ def d_of(cell, hkl):
     return np.array([uc.calculate_d(list(map(int, h))) if any(h) else np.inf for h in hkl])
 
 
+def choose_N(cell, nmax):
+    """smallest index cube that holds all reflections with d >= 0.8 A, up to nmax (as src/grid_data.choose_N)"""
+    m = int(np.floor(max(cell[:3]) / D_TRAIN + 1e-9))
+    return next((n for n in PATT_GRID if m <= n <= nmax), nmax)
+
+
 def merge_to_cube(data, ops, valid):
     """Average Fo^2 over Laue equivalents (rotations of the space group and Friedel mates) on the index cube.
     Same as src/cf_measured.expand, with the GroupOps of the input file."""
+    N = valid.shape[0] // 2
     S = np.zeros(valid.shape); C = np.zeros(valid.shape)
     fo2 = data.I.astype(float); hkl = data.hkl
     for op in ops.derive_symmorphic():
@@ -132,17 +141,18 @@ def merge_to_cube(data, ops, valid):
 def peak_feature(I, known, use, Wexp, eps, s2, valid, hkl):
     """src/prep_peaks.feature for one data set (Patterson peak-model pre-completion, E^2)."""
     import intensity as it, patt_peaks as pp
+    N = use.shape[0] // 2; G = PATT_GRID[N]
     kn = known & use; miss = use & ~known
     if kn.sum() < 10:
         return np.zeros(use.shape)
     absent = valid & ~use
     S = Wexp / np.maximum(eps, 1)
-    Ic = it.patterson_iterate(np.where(known, I, Wexp) * use, known, valid, absent | ~use, N, 32, 15, 'pos')
+    Ic = it.patterson_iterate(np.where(known, I, Wexp) * use, known, valid, absent | ~use, N, G, 15, 'pos')
     mp = max(10, int(0.03 * kn.sum()))
     shellnorm = miss.sum() > 0.5 * use.sum()
     for c in range(3):
         try:
-            Im, _ = pp.peak_model(Ic, kn, use, S, hkl, N, 32, mp)
+            Im, _ = pp.peak_model(Ic, kn, use, S, hkl, N, G, mp)
         except Exception:
             break
         Im = np.maximum(Im, 0)
@@ -159,6 +169,7 @@ def peak_feature(I, known, use, Wexp, eps, s2, valid, hkl):
 def sparse_feature(I, known, use, Wexp, eps, c):
     """sparse-Patterson pre-completion (as in src/cf_measured.py --sparsefeat), returned as E^2."""
     import sparse_patt
+    N = use.shape[0] // 2
     eps_f = np.maximum(eps, 1); S_f = Wexp / eps_f
     E2f = np.where(use & (S_f > 0), I / np.maximum(S_f, 1e-12), 0.0)
     spf = sparse_patt.sparse_fill(E2f, known, use, N, 64, c)                    # eps * E^2 model
@@ -191,6 +202,7 @@ def n_unique(hkl, ops):
 
 def laue_expand(mask, ops):
     """positions of the cube equivalent (Laue group) to any True position."""
+    N = mask.shape[0] // 2
     hkl = np.argwhere(mask) - N
     out = mask.copy()
     for R in _laue_rots(ops):
@@ -232,15 +244,20 @@ def restore(data, info, model_path, opt=None, log=print, progress=None):
     prof, sd = model_profile(model_path)
     feature = prof['feature'] if opt.feature == 'auto' else opt.feature
     use_laue = prof['laue'] if opt.laue == 'auto' else (opt.laue == 'on')
-    a = prof['arch']
+    a = prof['arch']; N = choose_N(cell, prof['nmax'])
     log(f"Model: {prof['name']}  [{prof['source']}]  U-Net width {a['base_w']}, K={a['K']}, Patterson CNN width {a['pw']}")
     log(f"  5th input: {feature}{' (auto)' if opt.feature == 'auto' else ''};  Laue symmetrisation: {'on' if use_laue else 'off'}")
+    log(f'  index grid: |h|,|k|,|l| <= {N}')
     dev = torch.device('cuda' if (opt.device in ('auto', 'cuda') and torch.cuda.is_available()) else 'cpu')
-    model = tu.Unrolled(N=N, K=a['K'], w=a['w'], base_w=a['base_w'], pw=a['pw'])
+    model = tu.Unrolled(N=N, G=PATT_GRID[N], K=a['K'], w=a['w'], base_w=a['base_w'], pw=a['pw'])
     lid_np, perms = laue.laue_table([hall], N)
     if use_laue:
         model.set_laue(perms)
-    model.load_state_dict(sd, strict=True); model.eval().to(dev)
+    sd = {k: v for k, v in sd.items() if k != 'lin'}          # index table, rebuilt for the chosen grid
+    bad = model.load_state_dict(sd, strict=False)
+    if set(bad.missing_keys) - {'lin'} or bad.unexpected_keys:
+        raise ValueError(f'the weights do not match the network: {bad}')
+    model.eval().to(dev)
 
     # ---- observations
     prog(0.08, 'merging reflections')
@@ -272,7 +289,7 @@ def restore(data, info, model_path, opt=None, log=print, progress=None):
         known |= add
     m = known & use & (s2 > 0)
     if m.sum() < 30:
-        raise ValueError(f'only {int(m.sum())} measured reflections fall on the |h|,|k|,|l|<=8, d>=0.8 A grid '
+        raise ValueError(f'only {int(m.sum())} measured reflections fall on the |h|,|k|,|l|<={N}, d>=0.8 A grid '
                          '(wrong cell or setting?)')
     kk, B = ti.fit_kB(I, W0, s2, m)
     F0 = opt.f000 if opt.f000 > 0 else f000(info.composition)
@@ -342,7 +359,7 @@ def restore(data, info, model_path, opt=None, log=print, progress=None):
     meas_u = n_unique(hklf[(inres & known).ravel()], info.ops)
     all_cube = n_unique(hklf[inres.ravel()], info.ops)
     tot_u = n_unique(sphere_hkl(uc, dmin_out, gops), info.ops)    # all unique reflections to dmin_out (beyond the grid too)
-    st.update(unique_measured_cube=meas_u, unique_cube=all_cube, unique_total=tot_u, n_restored=len(restored),
+    st.update(index_limit=N, unique_measured_cube=meas_u, unique_cube=all_cube, unique_total=tot_u, n_restored=len(restored),
               miss_fraction=float(1 - meas_u / max(all_cube, 1)),
               completeness_before=float(meas_u / max(all_cube, 1)), completeness_after=float((meas_u + len(restored)) / max(all_cube, 1)),
               seconds=time.time() - t0, model=prof['name'], model_md5=prof['md5'], feature=feature, laue=use_laue,
