@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software or data, please cite the article below."
 title: "Restoring diffraction intensities missing in diamond-anvil-cell experiments: code, weights and results"
-version: 0.2.0
-abstract: "Code, trained network weights, structure lists and numerical results for the restoration of diffraction intensities missing in diamond-anvil-cell experiments with a sparse Patterson model and an unrolled neural network. This version adds the final model for reflection indices up to 16, a charge-flipping procedure that does not fix the restored amplitudes, and the per-structure results behind the tables and figures of the manuscript for the Journal of Applied Crystallography. Code: MIT License. Weights and results: CC BY 4.0."
+version: 0.2.1
+abstract: "Code, trained network weights, structure lists and numerical results for the restoration of diffraction intensities missing in diamond-anvil-cell experiments with a sparse Patterson model and an unrolled neural network. This version adds the final model for reflection indices up to 16, a charge-flipping procedure that does not fix the restored amplitudes, and the per-structure results behind the tables and figures. Code: MIT License. Weights and results: CC BY 4.0."
 keywords:
   - diamond anvil cells
   - high-pressure crystallography

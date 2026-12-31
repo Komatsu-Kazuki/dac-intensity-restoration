@@ -4,9 +4,9 @@
 
 Code, trained network weights, structure lists and numerical results for
 
-> K. Komatsu, *Restoring diffraction intensities missing in diamond-anvil-cell experiments using Patterson sparsity and an unrolled neural network*, manuscript for *J. Appl. Cryst.* (2026).
+> K. Komatsu, *Restoring diffraction intensities missing in diamond-anvil-cell experiments using Patterson sparsity and an unrolled neural network*, ChemRxiv (2026), [doi:10.26434/chemrxiv.15014530](https://doi.org/10.26434/chemrxiv.15014530).
 
-and its earlier version, ChemRxiv (2026), [doi:10.26434/chemrxiv.15014530](https://doi.org/10.26434/chemrxiv.15014530), which used an earlier, narrower model (see [Earlier version](#earlier-version-n--8)).
+and for an extended version of this work ("the paper" below), with a model for a wider range of reflection indices and a new phasing procedure. The material of the preprint is described under [Earlier version](#earlier-version-n--8).
 
 In single-crystal X-ray diffraction with a diamond anvil cell (DAC), the opening angle of the cell leaves a wedge of reciprocal space unmeasured. This repository contains
 
