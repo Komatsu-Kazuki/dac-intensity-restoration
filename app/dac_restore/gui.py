@@ -220,7 +220,7 @@ class App(ttk.Frame):
             res = core.restore(data, info, model, opt, log=self.log, progress=lambda f, m='': self.q.put(('prog', f, m)))
             core.write_outputs(res, out, log=self.log, info=info, data_path=hkl, model_path=model)
             st = res.stats
-            self.q.put(('done', f"{st['n_restored']} reflections restored.\nCompleteness (d >= {st['d_min_out']:.2f} Å, |h|,|k|,|l| <= 8): "
+            self.q.put(('done', f"{st['n_restored']} reflections restored.\nCompleteness (d >= {st['d_min_out']:.2f} Å, |h|,|k|,|l| <= {st['index_limit']}): "
                                 f"{100 * st['completeness_before']:.1f}% → {100 * st['completeness_after']:.1f}%\n\n{out}"))
         except Exception as e:
             self.log(traceback.format_exc())
